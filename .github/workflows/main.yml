@@ -29,12 +29,37 @@ jobs:
     if: github.event.schedule == '15 4 * * *' || (github.event_name == 'workflow_dispatch' && inputs.slot == 'morning_market')
     runs-on: ubuntu-latest
     steps:
+      - name: Проверка опоздания запуска по расписанию
+        id: late
+        if: github.event_name == 'schedule'
+        env:
+          SCHED: ${{ github.event.schedule }}
+        run: |
+          # Если GitHub запустил cron с опозданием больше 120 минут, публикацию пропускаем.
+          # Ручные запуски (workflow_dispatch) эту проверку не проходят и не блокируются.
+          read -r m h _ <<< "$SCHED"
+          now=$(date -u +%s)
+          sched=$(date -u -d "$(date -u +%F) ${h}:${m}" +%s)
+          delay=$(( (now - sched) / 60 ))
+          # Переход через полночь UTC: время cron «в будущем» значит, что запуск относится ко вчерашнему дню
+          if [ "$delay" -lt -60 ]; then delay=$(( delay + 1440 )); fi
+          echo "Cron: '$SCHED', сейчас $(date -u '+%F %H:%M') UTC, опоздание ${delay} мин."
+          if [ "$delay" -gt 120 ]; then
+            echo "::warning::Запуск по расписанию опоздал на ${delay} мин (порог 120). Публикация пропущена, слот нужно догнать вручную."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
       - uses: actions/checkout@v4
+        if: steps.late.outputs.skip != 'true'
       - uses: actions/setup-python@v5
+        if: steps.late.outputs.skip != 'true'
         with:
           python-version: '3.11'
       - run: pip install requests
+        if: steps.late.outputs.skip != 'true'
       - name: Утренний обзор и экономический календарь
+        if: steps.late.outputs.skip != 'true'
         env:
           BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
           CHAT_FINANCE: ${{ secrets.CHAT_FINANCE }}
@@ -46,12 +71,37 @@ jobs:
     if: github.event.schedule == '15 5 * * *' || (github.event_name == 'workflow_dispatch' && inputs.slot == 'motivation_morning')
     runs-on: ubuntu-latest
     steps:
+      - name: Проверка опоздания запуска по расписанию
+        id: late
+        if: github.event_name == 'schedule'
+        env:
+          SCHED: ${{ github.event.schedule }}
+        run: |
+          # Если GitHub запустил cron с опозданием больше 120 минут, публикацию пропускаем.
+          # Ручные запуски (workflow_dispatch) эту проверку не проходят и не блокируются.
+          read -r m h _ <<< "$SCHED"
+          now=$(date -u +%s)
+          sched=$(date -u -d "$(date -u +%F) ${h}:${m}" +%s)
+          delay=$(( (now - sched) / 60 ))
+          # Переход через полночь UTC: время cron «в будущем» значит, что запуск относится ко вчерашнему дню
+          if [ "$delay" -lt -60 ]; then delay=$(( delay + 1440 )); fi
+          echo "Cron: '$SCHED', сейчас $(date -u '+%F %H:%M') UTC, опоздание ${delay} мин."
+          if [ "$delay" -gt 120 ]; then
+            echo "::warning::Запуск по расписанию опоздал на ${delay} мин (порог 120). Публикация пропущена, слот нужно догнать вручную."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
       - uses: actions/checkout@v4
+        if: steps.late.outputs.skip != 'true'
       - uses: actions/setup-python@v5
+        if: steps.late.outputs.skip != 'true'
         with:
           python-version: '3.11'
       - run: pip install requests
+        if: steps.late.outputs.skip != 'true'
       - name: ELEVATIONLIVE — утренний пост
+        if: steps.late.outputs.skip != 'true'
         env:
           BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
           CHAT_HYPE: ${{ secrets.CHAT_HYPE }}
@@ -63,12 +113,37 @@ jobs:
     if: github.event.schedule == '15 9 * * *' || (github.event_name == 'workflow_dispatch' && inputs.slot == 'finance_education')
     runs-on: ubuntu-latest
     steps:
+      - name: Проверка опоздания запуска по расписанию
+        id: late
+        if: github.event_name == 'schedule'
+        env:
+          SCHED: ${{ github.event.schedule }}
+        run: |
+          # Если GitHub запустил cron с опозданием больше 120 минут, публикацию пропускаем.
+          # Ручные запуски (workflow_dispatch) эту проверку не проходят и не блокируются.
+          read -r m h _ <<< "$SCHED"
+          now=$(date -u +%s)
+          sched=$(date -u -d "$(date -u +%F) ${h}:${m}" +%s)
+          delay=$(( (now - sched) / 60 ))
+          # Переход через полночь UTC: время cron «в будущем» значит, что запуск относится ко вчерашнему дню
+          if [ "$delay" -lt -60 ]; then delay=$(( delay + 1440 )); fi
+          echo "Cron: '$SCHED', сейчас $(date -u '+%F %H:%M') UTC, опоздание ${delay} мин."
+          if [ "$delay" -gt 120 ]; then
+            echo "::warning::Запуск по расписанию опоздал на ${delay} мин (порог 120). Публикация пропущена, слот нужно догнать вручную."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
       - uses: actions/checkout@v4
+        if: steps.late.outputs.skip != 'true'
       - uses: actions/setup-python@v5
+        if: steps.late.outputs.skip != 'true'
         with:
           python-version: '3.11'
       - run: pip install requests
+        if: steps.late.outputs.skip != 'true'
       - name: Палата Хомяка — образовательная рубрика
+        if: steps.late.outputs.skip != 'true'
         env:
           BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
           CHAT_FINANCE: ${{ secrets.CHAT_FINANCE }}
@@ -80,12 +155,37 @@ jobs:
     if: github.event.schedule == '15 14 * * *' || (github.event_name == 'workflow_dispatch' && inputs.slot == 'motivation_evening')
     runs-on: ubuntu-latest
     steps:
+      - name: Проверка опоздания запуска по расписанию
+        id: late
+        if: github.event_name == 'schedule'
+        env:
+          SCHED: ${{ github.event.schedule }}
+        run: |
+          # Если GitHub запустил cron с опозданием больше 120 минут, публикацию пропускаем.
+          # Ручные запуски (workflow_dispatch) эту проверку не проходят и не блокируются.
+          read -r m h _ <<< "$SCHED"
+          now=$(date -u +%s)
+          sched=$(date -u -d "$(date -u +%F) ${h}:${m}" +%s)
+          delay=$(( (now - sched) / 60 ))
+          # Переход через полночь UTC: время cron «в будущем» значит, что запуск относится ко вчерашнему дню
+          if [ "$delay" -lt -60 ]; then delay=$(( delay + 1440 )); fi
+          echo "Cron: '$SCHED', сейчас $(date -u '+%F %H:%M') UTC, опоздание ${delay} мин."
+          if [ "$delay" -gt 120 ]; then
+            echo "::warning::Запуск по расписанию опоздал на ${delay} мин (порог 120). Публикация пропущена, слот нужно догнать вручную."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
       - uses: actions/checkout@v4
+        if: steps.late.outputs.skip != 'true'
       - uses: actions/setup-python@v5
+        if: steps.late.outputs.skip != 'true'
         with:
           python-version: '3.11'
       - run: pip install requests
+        if: steps.late.outputs.skip != 'true'
       - name: ELEVATIONLIVE — вечерняя практика
+        if: steps.late.outputs.skip != 'true'
         env:
           BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
           CHAT_HYPE: ${{ secrets.CHAT_HYPE }}
@@ -97,12 +197,37 @@ jobs:
     if: github.event.schedule == '15 15 * * *' || (github.event_name == 'workflow_dispatch' && inputs.slot == 'evening_market')
     runs-on: ubuntu-latest
     steps:
+      - name: Проверка опоздания запуска по расписанию
+        id: late
+        if: github.event_name == 'schedule'
+        env:
+          SCHED: ${{ github.event.schedule }}
+        run: |
+          # Если GitHub запустил cron с опозданием больше 120 минут, публикацию пропускаем.
+          # Ручные запуски (workflow_dispatch) эту проверку не проходят и не блокируются.
+          read -r m h _ <<< "$SCHED"
+          now=$(date -u +%s)
+          sched=$(date -u -d "$(date -u +%F) ${h}:${m}" +%s)
+          delay=$(( (now - sched) / 60 ))
+          # Переход через полночь UTC: время cron «в будущем» значит, что запуск относится ко вчерашнему дню
+          if [ "$delay" -lt -60 ]; then delay=$(( delay + 1440 )); fi
+          echo "Cron: '$SCHED', сейчас $(date -u '+%F %H:%M') UTC, опоздание ${delay} мин."
+          if [ "$delay" -gt 120 ]; then
+            echo "::warning::Запуск по расписанию опоздал на ${delay} мин (порог 120). Публикация пропущена, слот нужно догнать вручную."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
       - uses: actions/checkout@v4
+        if: steps.late.outputs.skip != 'true'
       - uses: actions/setup-python@v5
+        if: steps.late.outputs.skip != 'true'
         with:
           python-version: '3.11'
       - run: pip install requests
+        if: steps.late.outputs.skip != 'true'
       - name: Вечерний обзор и главные новости
+        if: steps.late.outputs.skip != 'true'
         env:
           BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
           CHAT_FINANCE: ${{ secrets.CHAT_FINANCE }}
