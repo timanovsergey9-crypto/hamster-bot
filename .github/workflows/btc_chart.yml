@@ -1,0 +1,42 @@
+name: BTC Chart
+
+on:
+  schedule:
+    # 07:30 МСК (UTC+3) — график готов к 08:30.
+    - cron: "30 4 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  chart:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install fonts
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq fonts-liberation
+
+      - name: Install dependencies
+        run: pip install -r charts/requirements.txt
+
+      - name: Generate BTC chart
+        run: python charts/btc_chart.py
+
+      - name: Commit and push chart
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add charts/btc_latest.png
+          if git diff --cached --quiet; then
+            echo "Chart unchanged, skipping commit"
+            exit 0
+          fi
+          git commit -m "Update BTC chart [skip ci]"
+          git pull --rebase origin main
+          git push
