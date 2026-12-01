@@ -24,18 +24,29 @@ on:
           - motivation_evening
           - evening_market
 
+run-name: ${{ github.event_name == 'workflow_dispatch' && format('Manual {0}', inputs.slot) || github.workflow }}
+
+permissions:
+  contents: read
+  actions: read
+
 jobs:
   morning_market:
     if: github.event.schedule == '15 4 * * *' || (github.event_name == 'workflow_dispatch' && inputs.slot == 'morning_market')
     runs-on: ubuntu-latest
     steps:
-      - name: Проверка опоздания запуска по расписанию
+      - name: Проверка опоздания и дублей запуска по расписанию
         id: late
         if: github.event_name == 'schedule'
         env:
           SCHED: ${{ github.event.schedule }}
+          SLOT: morning_market
+          WF_FILE: main.yml
+          REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
         run: |
-          # Если GitHub запустил cron с опозданием больше 120 минут, публикацию пропускаем.
+          # 1) Если GitHub запустил cron с опозданием больше 120 минут, публикацию пропускаем.
+          # 2) Если этот слот сегодня (по МСК) уже запускали вручную (успешно или он ещё идёт), тоже пропускаем.
           # Ручные запуски (workflow_dispatch) эту проверку не проходят и не блокируются.
           read -r m h _ <<< "$SCHED"
           now=$(date -u +%s)
@@ -47,9 +58,24 @@ jobs:
           if [ "$delay" -gt 120 ]; then
             echo "::warning::Запуск по расписанию опоздал на ${delay} мин (порог 120). Публикация пропущена, слот нужно догнать вручную."
             echo "skip=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "skip=false" >> "$GITHUB_OUTPUT"
+            exit 0
           fi
+          # Ручные запуски называются «Manual <слот>» (run-name). Ищем такие с полуночи МСК.
+          since=$(date -u -d "$(TZ=Europe/Moscow date +%F) 00:00 +0300" +%Y-%m-%dT%H:%M:%SZ)
+          if dup=$(gh api -X GET "repos/$REPO/actions/workflows/$WF_FILE/runs" \
+                -f event=workflow_dispatch -f created=">=$since" -f per_page=100 \
+                --jq '.workflow_runs[] | select(.display_title == ("Manual " + env.SLOT)) | select(.status != "completed" or .conclusion == "success") | "\(.id) \(.status)/\(.conclusion // "-") \(.created_at)"'); then
+            if [ -n "$dup" ]; then
+              echo "Ручные запуски слота $SLOT сегодня:"; echo "$dup"
+              echo "::warning::Слот $SLOT сегодня уже запущен вручную — публикация по расписанию пропущена, чтобы не было дубля."
+              echo "skip=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            echo "Ручных запусков слота $SLOT с $since нет."
+          else
+            echo "::warning::Не удалось проверить ручные запуски слота $SLOT — публикуем по расписанию как обычно."
+          fi
+          echo "skip=false" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v4
         if: steps.late.outputs.skip != 'true'
       - uses: actions/setup-python@v5
@@ -71,13 +97,18 @@ jobs:
     if: github.event.schedule == '15 5 * * *' || (github.event_name == 'workflow_dispatch' && inputs.slot == 'motivation_morning')
     runs-on: ubuntu-latest
     steps:
-      - name: Проверка опоздания запуска по расписанию
+      - name: Проверка опоздания и дублей запуска по расписанию
         id: late
         if: github.event_name == 'schedule'
         env:
           SCHED: ${{ github.event.schedule }}
+          SLOT: motivation_morning
+          WF_FILE: main.yml
+          REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
         run: |
-          # Если GitHub запустил cron с опозданием больше 120 минут, публикацию пропускаем.
+          # 1) Если GitHub запустил cron с опозданием больше 120 минут, публикацию пропускаем.
+          # 2) Если этот слот сегодня (по МСК) уже запускали вручную (успешно или он ещё идёт), тоже пропускаем.
           # Ручные запуски (workflow_dispatch) эту проверку не проходят и не блокируются.
           read -r m h _ <<< "$SCHED"
           now=$(date -u +%s)
@@ -89,9 +120,24 @@ jobs:
           if [ "$delay" -gt 120 ]; then
             echo "::warning::Запуск по расписанию опоздал на ${delay} мин (порог 120). Публикация пропущена, слот нужно догнать вручную."
             echo "skip=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "skip=false" >> "$GITHUB_OUTPUT"
+            exit 0
           fi
+          # Ручные запуски называются «Manual <слот>» (run-name). Ищем такие с полуночи МСК.
+          since=$(date -u -d "$(TZ=Europe/Moscow date +%F) 00:00 +0300" +%Y-%m-%dT%H:%M:%SZ)
+          if dup=$(gh api -X GET "repos/$REPO/actions/workflows/$WF_FILE/runs" \
+                -f event=workflow_dispatch -f created=">=$since" -f per_page=100 \
+                --jq '.workflow_runs[] | select(.display_title == ("Manual " + env.SLOT)) | select(.status != "completed" or .conclusion == "success") | "\(.id) \(.status)/\(.conclusion // "-") \(.created_at)"'); then
+            if [ -n "$dup" ]; then
+              echo "Ручные запуски слота $SLOT сегодня:"; echo "$dup"
+              echo "::warning::Слот $SLOT сегодня уже запущен вручную — публикация по расписанию пропущена, чтобы не было дубля."
+              echo "skip=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            echo "Ручных запусков слота $SLOT с $since нет."
+          else
+            echo "::warning::Не удалось проверить ручные запуски слота $SLOT — публикуем по расписанию как обычно."
+          fi
+          echo "skip=false" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v4
         if: steps.late.outputs.skip != 'true'
       - uses: actions/setup-python@v5
@@ -113,13 +159,18 @@ jobs:
     if: github.event.schedule == '15 9 * * *' || (github.event_name == 'workflow_dispatch' && inputs.slot == 'finance_education')
     runs-on: ubuntu-latest
     steps:
-      - name: Проверка опоздания запуска по расписанию
+      - name: Проверка опоздания и дублей запуска по расписанию
         id: late
         if: github.event_name == 'schedule'
         env:
           SCHED: ${{ github.event.schedule }}
+          SLOT: finance_education
+          WF_FILE: main.yml
+          REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
         run: |
-          # Если GitHub запустил cron с опозданием больше 120 минут, публикацию пропускаем.
+          # 1) Если GitHub запустил cron с опозданием больше 120 минут, публикацию пропускаем.
+          # 2) Если этот слот сегодня (по МСК) уже запускали вручную (успешно или он ещё идёт), тоже пропускаем.
           # Ручные запуски (workflow_dispatch) эту проверку не проходят и не блокируются.
           read -r m h _ <<< "$SCHED"
           now=$(date -u +%s)
@@ -131,9 +182,24 @@ jobs:
           if [ "$delay" -gt 120 ]; then
             echo "::warning::Запуск по расписанию опоздал на ${delay} мин (порог 120). Публикация пропущена, слот нужно догнать вручную."
             echo "skip=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "skip=false" >> "$GITHUB_OUTPUT"
+            exit 0
           fi
+          # Ручные запуски называются «Manual <слот>» (run-name). Ищем такие с полуночи МСК.
+          since=$(date -u -d "$(TZ=Europe/Moscow date +%F) 00:00 +0300" +%Y-%m-%dT%H:%M:%SZ)
+          if dup=$(gh api -X GET "repos/$REPO/actions/workflows/$WF_FILE/runs" \
+                -f event=workflow_dispatch -f created=">=$since" -f per_page=100 \
+                --jq '.workflow_runs[] | select(.display_title == ("Manual " + env.SLOT)) | select(.status != "completed" or .conclusion == "success") | "\(.id) \(.status)/\(.conclusion // "-") \(.created_at)"'); then
+            if [ -n "$dup" ]; then
+              echo "Ручные запуски слота $SLOT сегодня:"; echo "$dup"
+              echo "::warning::Слот $SLOT сегодня уже запущен вручную — публикация по расписанию пропущена, чтобы не было дубля."
+              echo "skip=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            echo "Ручных запусков слота $SLOT с $since нет."
+          else
+            echo "::warning::Не удалось проверить ручные запуски слота $SLOT — публикуем по расписанию как обычно."
+          fi
+          echo "skip=false" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v4
         if: steps.late.outputs.skip != 'true'
       - uses: actions/setup-python@v5
@@ -155,13 +221,18 @@ jobs:
     if: github.event.schedule == '15 14 * * *' || (github.event_name == 'workflow_dispatch' && inputs.slot == 'motivation_evening')
     runs-on: ubuntu-latest
     steps:
-      - name: Проверка опоздания запуска по расписанию
+      - name: Проверка опоздания и дублей запуска по расписанию
         id: late
         if: github.event_name == 'schedule'
         env:
           SCHED: ${{ github.event.schedule }}
+          SLOT: motivation_evening
+          WF_FILE: main.yml
+          REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
         run: |
-          # Если GitHub запустил cron с опозданием больше 120 минут, публикацию пропускаем.
+          # 1) Если GitHub запустил cron с опозданием больше 120 минут, публикацию пропускаем.
+          # 2) Если этот слот сегодня (по МСК) уже запускали вручную (успешно или он ещё идёт), тоже пропускаем.
           # Ручные запуски (workflow_dispatch) эту проверку не проходят и не блокируются.
           read -r m h _ <<< "$SCHED"
           now=$(date -u +%s)
@@ -173,9 +244,24 @@ jobs:
           if [ "$delay" -gt 120 ]; then
             echo "::warning::Запуск по расписанию опоздал на ${delay} мин (порог 120). Публикация пропущена, слот нужно догнать вручную."
             echo "skip=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "skip=false" >> "$GITHUB_OUTPUT"
+            exit 0
           fi
+          # Ручные запуски называются «Manual <слот>» (run-name). Ищем такие с полуночи МСК.
+          since=$(date -u -d "$(TZ=Europe/Moscow date +%F) 00:00 +0300" +%Y-%m-%dT%H:%M:%SZ)
+          if dup=$(gh api -X GET "repos/$REPO/actions/workflows/$WF_FILE/runs" \
+                -f event=workflow_dispatch -f created=">=$since" -f per_page=100 \
+                --jq '.workflow_runs[] | select(.display_title == ("Manual " + env.SLOT)) | select(.status != "completed" or .conclusion == "success") | "\(.id) \(.status)/\(.conclusion // "-") \(.created_at)"'); then
+            if [ -n "$dup" ]; then
+              echo "Ручные запуски слота $SLOT сегодня:"; echo "$dup"
+              echo "::warning::Слот $SLOT сегодня уже запущен вручную — публикация по расписанию пропущена, чтобы не было дубля."
+              echo "skip=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            echo "Ручных запусков слота $SLOT с $since нет."
+          else
+            echo "::warning::Не удалось проверить ручные запуски слота $SLOT — публикуем по расписанию как обычно."
+          fi
+          echo "skip=false" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v4
         if: steps.late.outputs.skip != 'true'
       - uses: actions/setup-python@v5
@@ -197,13 +283,18 @@ jobs:
     if: github.event.schedule == '15 15 * * *' || (github.event_name == 'workflow_dispatch' && inputs.slot == 'evening_market')
     runs-on: ubuntu-latest
     steps:
-      - name: Проверка опоздания запуска по расписанию
+      - name: Проверка опоздания и дублей запуска по расписанию
         id: late
         if: github.event_name == 'schedule'
         env:
           SCHED: ${{ github.event.schedule }}
+          SLOT: evening_market
+          WF_FILE: main.yml
+          REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
         run: |
-          # Если GitHub запустил cron с опозданием больше 120 минут, публикацию пропускаем.
+          # 1) Если GitHub запустил cron с опозданием больше 120 минут, публикацию пропускаем.
+          # 2) Если этот слот сегодня (по МСК) уже запускали вручную (успешно или он ещё идёт), тоже пропускаем.
           # Ручные запуски (workflow_dispatch) эту проверку не проходят и не блокируются.
           read -r m h _ <<< "$SCHED"
           now=$(date -u +%s)
@@ -215,9 +306,24 @@ jobs:
           if [ "$delay" -gt 120 ]; then
             echo "::warning::Запуск по расписанию опоздал на ${delay} мин (порог 120). Публикация пропущена, слот нужно догнать вручную."
             echo "skip=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "skip=false" >> "$GITHUB_OUTPUT"
+            exit 0
           fi
+          # Ручные запуски называются «Manual <слот>» (run-name). Ищем такие с полуночи МСК.
+          since=$(date -u -d "$(TZ=Europe/Moscow date +%F) 00:00 +0300" +%Y-%m-%dT%H:%M:%SZ)
+          if dup=$(gh api -X GET "repos/$REPO/actions/workflows/$WF_FILE/runs" \
+                -f event=workflow_dispatch -f created=">=$since" -f per_page=100 \
+                --jq '.workflow_runs[] | select(.display_title == ("Manual " + env.SLOT)) | select(.status != "completed" or .conclusion == "success") | "\(.id) \(.status)/\(.conclusion // "-") \(.created_at)"'); then
+            if [ -n "$dup" ]; then
+              echo "Ручные запуски слота $SLOT сегодня:"; echo "$dup"
+              echo "::warning::Слот $SLOT сегодня уже запущен вручную — публикация по расписанию пропущена, чтобы не было дубля."
+              echo "skip=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            echo "Ручных запусков слота $SLOT с $since нет."
+          else
+            echo "::warning::Не удалось проверить ручные запуски слота $SLOT — публикуем по расписанию как обычно."
+          fi
+          echo "skip=false" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v4
         if: steps.late.outputs.skip != 'true'
       - uses: actions/setup-python@v5
