@@ -122,13 +122,23 @@ def call_grok(system: str, user_prompt: str, use_tools: bool = False, allow_tool
     }
 
     if use_tools:
-        payload["tools"] = [
-            {"type": "web_search"},
-            {"type": "x_search"}
-        ]
+        # Поиск (web_search / x_search) xAI теперь принимает только через Responses API:
+        # chat/completions отвечает 422 "unknown variant web_search".
+        url = "https://api.x.ai/v1/responses"
+        payload = {
+            "model": payload["model"],
+            "input": payload["messages"],
+            "tools": [
+                {"type": "web_search"},
+                {"type": "x_search"}
+            ],
+            "temperature": payload["temperature"],
+            "max_output_tokens": payload["max_tokens"],
+            "store": False
+        }
 
     try:
-        resp = requests.post(url, headers=headers, json=payload, timeout=90)
+        resp = requests.post(url, headers=headers, json=payload, timeout=180 if use_tools else 90)
         if resp.status_code != 200:
             logger.error(f"Grok API error {resp.status_code}: {resp.text[:500]}")
             if use_tools and allow_tool_fallback:
@@ -136,12 +146,39 @@ def call_grok(system: str, user_prompt: str, use_tools: bool = False, allow_tool
                 return call_grok(system, user_prompt, use_tools=False)
             return None
         data = resp.json()
-        content = data["choices"][0]["message"]["content"].strip()
+        if use_tools:
+            content = _responses_text(data)
+            if not content:
+                logger.error(f"Grok Responses API вернул пустой текст (status={data.get('status')})")
+                if allow_tool_fallback:
+                    logger.info("Пробуем без tools...")
+                    return call_grok(system, user_prompt, use_tools=False)
+                return None
+        else:
+            content = data["choices"][0]["message"]["content"].strip()
         logger.info("Grok успешно сгенерировал пост")
         return content
     except Exception as e:
         logger.error(f"Ошибка вызова Grok: {e}")
+        if use_tools and allow_tool_fallback:
+            logger.info("Пробуем без tools...")
+            return call_grok(system, user_prompt, use_tools=False)
         return None
+
+
+def _responses_text(data: dict) -> str:
+    """Достаёт итоговый текст из ответа Responses API (output_text или output[].content[].text)."""
+    text = data.get("output_text")
+    if isinstance(text, str) and text.strip():
+        return text.strip()
+    parts = []
+    for item in data.get("output") or []:
+        if item.get("type") != "message":
+            continue
+        for c in item.get("content") or []:
+            if c.get("type") in ("output_text", "text") and c.get("text"):
+                parts.append(c["text"])
+    return "\n".join(parts).strip()
 
 def topic_for_slot(items, slot: str):
     """Детерминированная ротация: разные темы в течение дня, без случайного выбора."""
